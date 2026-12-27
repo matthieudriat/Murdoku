@@ -1,4 +1,3 @@
-import {publish,bestScores,loadScores} from "./scores.js";
 "use strict";
 import {api} from "./game.js";
 const view=document.querySelector("#view"),profile=document.querySelector("#profile"),notice=document.querySelector("#notice");
@@ -16,7 +15,6 @@ function render(){
   if(tab==="play"){renderPlay();return;}
   if(tab==="admin"){renderAdmin();return;}
   if(tab==="history"){renderHistory();return;}
-  if(tab==="ranks"){renderRanks();return;}
   view.innerHTML=frame("Enquêtes","Associez chaque personne à un seul choix en croisant les indices.")+
    (!player?'<div class="panel row spread"><span>Créez un profil pour garder vos parties et vos chronos.</span><button class="primary" data-nav="admin">Créer un joueur</button></div><br>':'')+
    '<div class="cards">'+state.puzzles.map((p,i)=>{
@@ -85,18 +83,6 @@ function renderHistory(){
   view.innerHTML=frame("Historique",player?"Parties terminées de "+names(player)+".":"Choisissez un profil.")+
    '<div class="panel">'+resultTable(state.attempts.filter(a=>a.finished&&a.player===player),false)+'</div>';
 }
-function renderRanks(){
-  selectedRank||=state.puzzles[0]?.id;
-  const pool=state.attempts.filter(a=>a.finished&&a.puzzle===selectedRank);
-  view.innerHTML=frame("Classements","Meilleur temps de chaque joueur pour cette enquête et chaque catégorie.")+
-    '<label class="row headline">Enquête <select id="rank-puzzle">'+state.puzzles.map(p=>'<option value="'+e(p.id)+'" '+(p.id===selectedRank?'selected':'')+'>'+e(p.title)+'</option>').join("")+'</select></label><div class="cards">'+
-    [0,1].map(aid=>{
-      const best=new Map();
-      for(const a of pool.filter(x=>x.helped===aid).sort((a,b)=>a.elapsed-b.elapsed||a.finished-b.finished)){if(!best.has(a.player))best.set(a.player,a);}
-      return '<section class="panel"><h2>'+(aid?'Avec aide':'Sans aide')+'</h2>'+resultTable([...best.values()],true)+'</section>';
-    }).join("")+'</div>';
-  if(/^dossier-[1-5]$/.test(selectedRank)) sharedRanks(pool,selectedRank);
-}
 function renderAdmin(){
   view.innerHTML=frame("Administration",state.puzzles.length+" grilles sur 80.")+
    '<form id="new-profile" class="panel headline"><h2>Ajouter un joueur</h2><label>Prénom ou pseudo<input name="name" maxlength="35" required></label><button class="primary">Créer le profil</button></form>'+
@@ -141,7 +127,6 @@ profile.addEventListener("change",()=>{
   const desired=profile.value;
   navigate(async()=>{player=desired;sessionStorage.setItem("carnet-player",player);await refresh();active=null;invalid=false;if(tab==="play")tab="list";render();});
 });
-view.addEventListener("change",event=>{if(event.target.id==="rank-puzzle"){selectedRank=event.target.value;renderRanks();}});
 view.addEventListener("submit",event=>{
   event.preventDefault();
   const form=event.target,data=new FormData(form),button=form.querySelector("button");
@@ -161,32 +146,3 @@ refresh().then(render).catch(err=>{
 });
 
 
-async function sharedRanks(pool,puzzle){
-  const panel=document.createElement("section");
-  panel.className="panel";
-  panel.innerHTML='<h2>Classement public GitHub</h2><p>Temps déclarés, sans vérification. Pour participer, confirmez la création d’une issue sur GitHub. Votre identifiant GitHub, le dossier, le temps et la catégorie seront publics. Fermer l’issue retire le score du classement, mais elle reste publique.</p>';
-  for(const aid of [0,1]){
-    const best=pool.filter(a=>a.player===player&&a.helped===aid&&a.elapsed>0).sort((a,b)=>a.elapsed-b.elapsed)[0];
-    if(!best)continue;
-    const link=document.createElement("a");
-    link.href=publish(best);
-    link.target="_blank";
-    link.rel="noopener noreferrer";
-    link.className="accent";
-    link.textContent="Publier mon meilleur temps "+(aid?"avec":"sans")+" aide · "+fmt(best.elapsed);
-    panel.append(link,document.createElement("br"));
-  }
-  const results=document.createElement("div");
-  results.textContent="Chargement des scores…";
-  panel.append(results);
-  view.append(panel);
-  try{
-    const issues=await loadScores();
-    results.innerHTML=[0,1].map(aid=>{
-      const rows=bestScores(issues,puzzle,aid);
-      return "<h3>"+(aid?"Avec":"Sans")+" aide</h3>"+(rows.length?"<ol>"+rows.map(r=>"<li>"+e(r.login)+" · "+fmt(r.elapsed)+"</li>").join("")+"</ol>":"Aucun score publié.");
-    }).join("")+'<p class="dim">Rouvrez Classements après une minute pour actualiser.</p>';
-  }catch{
-    results.textContent="Classement public indisponible. Réessayez plus tard. Vos résultats locaux restent accessibles.";
-  }
-}
