@@ -1,3 +1,4 @@
+import {publish,bestScores,loadScores} from "./scores.js";
 "use strict";
 import {api} from "./game.js";
 const view=document.querySelector("#view"),profile=document.querySelector("#profile"),notice=document.querySelector("#notice");
@@ -94,6 +95,7 @@ function renderRanks(){
       for(const a of pool.filter(x=>x.helped===aid).sort((a,b)=>a.elapsed-b.elapsed||a.finished-b.finished)){if(!best.has(a.player))best.set(a.player,a);}
       return '<section class="panel"><h2>'+(aid?'Avec aide':'Sans aide')+'</h2>'+resultTable([...best.values()],true)+'</section>';
     }).join("")+'</div>';
+  if(/^dossier-[1-5]$/.test(selectedRank)) sharedRanks(pool,selectedRank);
 }
 function renderAdmin(){
   view.innerHTML=frame("Administration",state.puzzles.length+" grilles sur 80.")+
@@ -158,3 +160,33 @@ refresh().then(render).catch(err=>{
   view.setAttribute("aria-busy","false");view.innerHTML=frame("Carnet indisponible");error(err);
 });
 
+
+async function sharedRanks(pool,puzzle){
+  const panel=document.createElement("section");
+  panel.className="panel";
+  panel.innerHTML='<h2>Classement public GitHub</h2><p>Temps déclarés, sans vérification. Pour participer, confirmez la création d’une issue sur GitHub. Votre identifiant GitHub, le dossier, le temps et la catégorie seront publics. Fermer l’issue retire le score du classement, mais elle reste publique.</p>';
+  for(const aid of [0,1]){
+    const best=pool.filter(a=>a.player===player&&a.helped===aid&&a.elapsed>0).sort((a,b)=>a.elapsed-b.elapsed)[0];
+    if(!best)continue;
+    const link=document.createElement("a");
+    link.href=publish(best);
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    link.className="accent";
+    link.textContent="Publier mon meilleur temps "+(aid?"avec":"sans")+" aide · "+fmt(best.elapsed);
+    panel.append(link,document.createElement("br"));
+  }
+  const results=document.createElement("div");
+  results.textContent="Chargement des scores…";
+  panel.append(results);
+  view.append(panel);
+  try{
+    const issues=await loadScores();
+    results.innerHTML=[0,1].map(aid=>{
+      const rows=bestScores(issues,puzzle,aid);
+      return "<h3>"+(aid?"Avec":"Sans")+" aide</h3>"+(rows.length?"<ol>"+rows.map(r=>"<li>"+e(r.login)+" · "+fmt(r.elapsed)+"</li>").join("")+"</ol>":"Aucun score publié.");
+    }).join("")+'<p class="dim">Rouvrez Classements après une minute pour actualiser.</p>';
+  }catch{
+    results.textContent="Classement public indisponible. Réessayez plus tard. Vos résultats locaux restent accessibles.";
+  }
+}
